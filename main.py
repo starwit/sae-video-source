@@ -10,10 +10,6 @@ os.environ["MKL_NUM_THREADS"] = f'{PARALLELSIM}'
 os.environ["VECLIB_MAXIMUM_THREADS"] = f'{PARALLELSIM}'
 os.environ["NUMEXPR_NUM_THREADS"] = f'{PARALLELSIM}'
 
-# Limit OpenCV to the configured number of threads (again, order is important)
-import cv2
-cv2.setNumThreads(PARALLELSIM)
-
 from video_source_py import run_stage
 
 if __name__ == '__main__':

@@ -38,6 +38,7 @@ The current implementation retrieves frames from the incoming stream as fast as 
 - Add `username` / `password` options (password is never logged; credentials embedded in `uri` are masked in log output as well)
 - Remove `hw_video_decoder` option (NVIDIA Jetson hardware decoding is no longer supported; the setting is ignored if present)
 - Remove Debian/APT package build (Docker image is the only distribution format)
+- Remove OpenCV dependency (scaling is done by FFmpeg/swscale with output matching `cv2.INTER_AREA`, masking by numpy); Docker image size reduced from ~820MB to ~260MB
 ### 2.3.3
 - Fix 100% CPU load in certain failure modes (e.g. "no route to host")
 - Decrease CPU load in all scenarios due to less busy waiting

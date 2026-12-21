@@ -27,9 +27,14 @@ OPEN_TIMEOUT_S = 5.0
 READ_TIMEOUT_S = 2.0
 
 
+def scaled_size(width: int, height: int, target_width: int) -> tuple[int, int]:
+    '''Returns (width, height) scaled to target_width, keeping the aspect ratio'''
+    return target_width, max(1, round(height * target_width / width))
+
+
 class FrameGrabber(Thread):
     def __init__(self, uri: str, reconnect_backoff_time: float = 1.0,
-                 username: Optional[str] = None, password: Optional[SecretStr] = None) -> None:
+                 username: Optional[str] = None, password: Optional[SecretStr] = None, scale_width: int = 0) -> None:
         super().__init__(name=__name__, target=self._main_loop, daemon=True)
         self._frame_deque = deque(maxlen=2)
         self._stop_event = Event()
@@ -38,6 +43,7 @@ class FrameGrabber(Thread):
         self._uri = with_credentials(uri, username, password.get_secret_value() if password is not None else None)
         self._log_uri = mask_password(self._uri)
         self._reconnect_backoff_time = reconnect_backoff_time
+        self._scale_width = scale_width
         self._decoder_threads = int(os.environ.get('VIDEO_SOURCE_PARALLELISM', 1))
 
         self._logger = logging.getLogger(__name__)
@@ -110,7 +116,16 @@ class FrameGrabber(Thread):
 
             FRAME_COUNTER.inc()
 
-            self._frame_deque.append(frame.to_ndarray(format='bgr24'))
+            self._frame_deque.append(self._to_ndarray(frame))
+
+    def _to_ndarray(self, frame):
+        '''Converts the frame to a bgr24 ndarray. If scale_width is set, also scales it (keeping the aspect ratio).'''
+        if self._scale_width > 0:
+            width, height = scaled_size(frame.width, frame.height, self._scale_width)
+            # Convert to BGR at full resolution first, then scale. Scaling directly from the decoded (chroma-subsampled) frame
+            # is faster, but visibly degrades color detail (swscale's chroma handling); this way matches cv2.INTER_AREA.
+            return frame.reformat(format='bgr24').to_ndarray(width=width, height=height, interpolation='AREA')
+        return frame.to_ndarray(format='bgr24')
 
     def _close(self):
         if self._container is not None:
