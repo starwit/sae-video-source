@@ -53,8 +53,7 @@ class VideoSource:
     
     def start(self):
         self._framegrabber = FrameGrabber(uri=self.config.uri,
-                                          reconnect_backoff_time=self.config.reconnect_backoff_time, 
-                                          video_decoder=self.config.hw_video_decoder)
+                                          reconnect_backoff_time=self.config.reconnect_backoff_time)
 
     def __call__(self, *args, **kwargs) -> Any:
         return self.get()
