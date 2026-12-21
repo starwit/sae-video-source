@@ -73,7 +73,7 @@ def test_other_errors_are_retried(monkeypatch, exc_factory):
 def make_test_video(path, n_frames=10):
     with av.open(str(path), 'w') as container:
         stream = container.add_stream('mpeg4', rate=25)
-        stream.width, stream.height, stream.pix_fmt = 64, 48, 'yuv420p'
+        stream.codec_context.width, stream.codec_context.height, stream.codec_context.pix_fmt = 64, 48, 'yuv420p'
         for _ in range(n_frames):
             frame = av.VideoFrame.from_ndarray(np.zeros((48, 64, 3), dtype=np.uint8), format='bgr24')
             for packet in stream.encode(frame):

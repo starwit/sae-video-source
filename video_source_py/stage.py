@@ -4,7 +4,7 @@ import threading
 import time
 
 from prometheus_client import Histogram, start_http_server
-from visionlib.pipeline.publisher import RedisPublisher
+from visionlib.pipeline.publisher import ValkeyPublisher
 
 from .config import VideoSourceConfig
 from .videosource import VideoSource
@@ -43,7 +43,7 @@ def run_stage():
     try:
         video_source.start()
 
-        with RedisPublisher(CONFIG.redis.host, CONFIG.redis.port) as publish:
+        with ValkeyPublisher(CONFIG.redis.host, CONFIG.redis.port) as publish:
             # Start processing images
             while not stop_event.is_set():
                 image_proto = video_source.get()

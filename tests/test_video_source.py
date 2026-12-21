@@ -18,8 +18,8 @@ from video_source_py.videosource import VideoSource
 def write_png(path, array):
     with av.open(str(path), 'w', format='image2') as container:
         stream = container.add_stream('png')
-        stream.height, stream.width = array.shape
-        stream.pix_fmt = 'gray'
+        stream.codec_context.height, stream.codec_context.width = array.shape
+        stream.codec_context.pix_fmt = 'gray'
         for packet in stream.encode(av.VideoFrame.from_ndarray(array, format='gray')):
             container.mux(packet)
         for packet in stream.encode():

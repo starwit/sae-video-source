@@ -10,7 +10,7 @@ from typing import Any
 import av
 import numpy as np
 import pybase64
-import redis
+import valkey
 from prometheus_client import Counter, Histogram, Summary
 from visionapi.common_pb2 import GeoCoordinate, MessageType
 from visionapi.sae_pb2 import PositionMessage, SaeMessage, Shape, VideoFrame
@@ -41,7 +41,7 @@ class VideoSource:
             from turbojpeg import TurboJPEG
             self._jpeg = TurboJPEG()
         
-        self._redis_client = redis.Redis(config.redis.host, config.redis.port)
+        self._valkey_client = valkey.Valkey(config.redis.host, config.redis.port)
 
     def _load_mask(self, path: Path) -> np.ndarray:
         '''Loads the mask image and returns a multiplier array of shape (h, w, 1), 
@@ -131,7 +131,7 @@ class VideoSource:
             np.multiply(frame, self._mask, out=frame)
             
     def _get_location(self, frame) -> GeoCoordinate:
-        streamPositionMessage = self._redis_client.xrevrange(self.config.camera_position_source.stream_id, count=1)
+        streamPositionMessage = self._valkey_client.xrevrange(self.config.camera_position_source.stream_id, count=1)
         positionMessage = PositionMessage()
         if len(streamPositionMessage) > 0:
             decodedPositionMessage = pybase64.b64decode(streamPositionMessage[0][1][b'proto_data_b64'])

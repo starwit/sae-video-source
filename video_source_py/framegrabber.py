@@ -90,7 +90,7 @@ class FrameGrabber(Thread):
             timeout=(OPEN_TIMEOUT_S, READ_TIMEOUT_S),
         )
         stream = self._container.streams.video[0]
-        stream.thread_type = 'AUTO'
+        stream.codec_context.thread_type = 'AUTO'
         stream.codec_context.thread_count = self._decoder_threads
 
         rate = stream.average_rate or stream.guessed_rate
