@@ -35,6 +35,7 @@ The current implementation retrieves frames from the incoming stream as fast as 
 ### Unreleased
 - Switch stream reading / decoding from OpenCV to PyAV
 - Authentication errors (HTTP/RTSP 401 and 403) are no longer retried (repeated retries can lock the account on the device). The frame grabber gives up, the process stays alive and the new metric `frame_grabber_fatal_error` is set to 1. Fix the credentials and restart. All other errors (network outages, timeouts, etc.) are still retried indefinitely.
+- Add `username` / `password` options (password is never logged; credentials embedded in `uri` are masked in log output as well)
 - Remove `hw_video_decoder` option (NVIDIA Jetson hardware decoding is no longer supported; the setting is ignored if present)
 ### 2.3.3
 - Fix 100% CPU load in certain failure modes (e.g. "no route to host")

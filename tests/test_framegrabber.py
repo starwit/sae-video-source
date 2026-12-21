@@ -97,3 +97,36 @@ def test_frames_are_decoded(tmp_path):
         assert not grabber.failed
     finally:
         grabber.stop()
+
+
+@pytest.mark.parametrize('uri,username,password', [
+    ('rtsp://camera/stream', 'admin', 'Sup3r-Secret!'),
+    ('rtsp://admin:Sup3r-Secret!@camera/stream', None, None),
+])
+def test_password_is_not_logged(monkeypatch, caplog, uri, username, password):
+    from pydantic import SecretStr
+
+    def failing_open(url, *args, **kwargs):
+        # FFmpeg error messages contain the full url, including the password
+        raise av.error.HTTPUnauthorizedError(0, 'Server returned 401 Unauthorized', url)
+    monkeypatch.setattr(framegrabber.av, 'open', failing_open)
+
+    caplog.set_level('DEBUG')
+    grabber = FrameGrabber(uri, reconnect_backoff_time=0.01, username=username,
+                           password=SecretStr(password) if password else None)
+    try:
+        assert wait_for(lambda: not grabber.is_alive())
+    finally:
+        grabber.stop()
+
+    assert 'rtsp://admin:***@camera/stream' in caplog.text
+    assert 'Sup3r-Secret' not in caplog.text
+
+
+def test_config_masks_password():
+    from video_source_py.config import VideoSourceConfig
+    config = VideoSourceConfig(id='x', uri='rtsp://admin:embedded@camera/stream', password='fromfield', log_level='INFO')
+    dumped = config.model_dump_json()
+    assert 'embedded' not in dumped
+    assert 'fromfield' not in dumped
+    assert config.uri == 'rtsp://admin:embedded@camera/stream'

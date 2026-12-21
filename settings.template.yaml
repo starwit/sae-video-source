@@ -1,6 +1,11 @@
 # The id is used as part of stream identifier in Redis
 id: video1
-uri: /path/that/opencv/understands
+# Anything FFmpeg understands (e.g. rtsp://camera:554/stream, http://..., /path/to/file)
+uri: rtsp://camera:554/stream
+# Optional credentials, inserted into uri when connecting (escaping special characters). The password is never logged.
+# Credentials embedded in uri still work, but please prefer these fields.
+username: null
+password: null
 # This sets a lower bound on frame times (i.e. frames are skipped), 0 means no limit
 max_fps: 0
 # Encode the video frame data as JPEG (using libturbojpeg)

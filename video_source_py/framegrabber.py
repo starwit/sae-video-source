@@ -1,12 +1,17 @@
 import logging
 import os
 import time
+import traceback
 from collections import deque
 from threading import Event, Thread
+from typing import Optional
 
 import av
 import av.error
 from prometheus_client import Counter, Gauge, Histogram
+from pydantic import SecretStr
+
+from .uri_utils import mask_password, with_credentials
 
 FRAME_COUNTER = Counter('frame_grabber_frame_counter', 'The number of frames that were retrieved from the video stream')
 FRAME_LOOP_DURATION = Histogram('frame_grabber_loop_duration', 'The time between two decoded frames',
@@ -23,12 +28,15 @@ READ_TIMEOUT_S = 2.0
 
 
 class FrameGrabber(Thread):
-    def __init__(self, uri: str, reconnect_backoff_time: float = 1.0) -> None:
+    def __init__(self, uri: str, reconnect_backoff_time: float = 1.0,
+                 username: Optional[str] = None, password: Optional[SecretStr] = None) -> None:
         super().__init__(name=__name__, target=self._main_loop, daemon=True)
         self._frame_deque = deque(maxlen=2)
         self._stop_event = Event()
 
-        self._uri = uri
+        # Never log self._uri, it may contain the password. Use self._log_uri / self._mask() instead.
+        self._uri = with_credentials(uri, username, password.get_secret_value() if password is not None else None)
+        self._log_uri = mask_password(self._uri)
         self._reconnect_backoff_time = reconnect_backoff_time
         self._decoder_threads = int(os.environ.get('VIDEO_SOURCE_PARALLELISM', 1))
 
@@ -50,20 +58,20 @@ class FrameGrabber(Thread):
                     self._decode_loop(stream)
                     if self._stop_event.is_set():
                         break
-                    self._logger.warning(f'Stream at {self._uri} ended. Reconnecting.')
+                    self._logger.warning(f'Stream at {self._log_uri} ended. Reconnecting.')
                 except NON_RETRYABLE_ERRORS as e:
-                    self._logger.error(f'Non-retryable error on {self._uri}: {e}. Giving up (no further connection attempts). '
+                    self._logger.error(f'Non-retryable error on {self._log_uri}: {self._mask(e)}. Giving up (no further connection attempts). '
                                        'Fix the configuration / credentials and restart the video source.')
                     self._failed = True
                     FATAL_ERROR.set(1)
                     break
                 except (av.error.FFmpegError, OSError) as e:
-                    self._logger.warning(f'Error on source {self._uri}: {e}. Retrying in {self._reconnect_backoff_time}s.')
+                    self._logger.warning(f'Error on source {self._log_uri}: {self._mask(e)}. Retrying in {self._reconnect_backoff_time}s.')
                 finally:
                     self._close()
                 self._stop_event.wait(self._reconnect_backoff_time)
         except Exception:
-            self._logger.error('Unexpected error in frame grabber. Giving up.', exc_info=True)
+            self._logger.error(f'Unexpected error in frame grabber. Giving up.\n{self._mask(traceback.format_exc())}')
             self._failed = True
             FATAL_ERROR.set(1)
         finally:
@@ -82,10 +90,14 @@ class FrameGrabber(Thread):
         rate = stream.average_rate or stream.guessed_rate
         self._source_fps = float(rate) if rate else None
 
-        self._logger.info(f'Successfully established connection to {self._uri}')
+        self._logger.info(f'Successfully established connection to {self._log_uri}')
         self._logger.info(f'Detected source framerate: {self._source_fps:.3f} fps' if self._source_fps else 'Could not detect source framerate')
         self._logger.info(f'Detected source frame size: {stream.codec_context.width}x{stream.codec_context.height}')
         return stream
+
+    def _mask(self, text) -> str:
+        '''Removes the password from text (e.g. FFmpeg error messages contain the full uri)'''
+        return str(text).replace(self._uri, self._log_uri)
 
     def _decode_loop(self, stream):
         last_frame_ts = time.time()
