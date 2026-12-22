@@ -2,21 +2,29 @@
 package-mode = false
 name = "video-source-py"
 version = "2.3.3"
-description = "A generic video source extracting frames from any source OpenCV / ffmpeg supports and pushing it towards a consumer"
+description = "A generic video source extracting frames from any source FFmpeg (PyAV) supports and pushing it towards a consumer"
 authors = ["flonix8 <flstanek@googlemail.com>"]
 license = "AGPL3"
 
 [tool.poetry.dependencies]
-python = "^3.10"
-pydantic = "^2.0.0"
-opencv-python = "^4.7.0.72"
-visionapi = { git = "https://github.com/starwit/vision-api.git", subdirectory = "python/visionapi", tag = "3.5.3" }
-visionlib = { git = "https://github.com/starwit/vision-lib.git", subdirectory = "python", tag = "0.14.0" }
-redis = "^5.0.0"
-pydantic-settings = "^2.0.3"
-prometheus-client = ">=0.17.1,<1.0.0"
+python = "^3.12"
+pydantic = "^2.14.4"
+numpy = "^2.5.5"
+visionapi = { git = "https://github.com/starwit/vision-api.git", subdirectory = "python/visionapi", tag = "3.8.0" }
+visionlib = { git = "https://github.com/starwit/vision-lib.git", subdirectory = "python", tag = "2.0.0" }
+pydantic-settings = "^2.16.4"
+prometheus-client = ">=0.27.0,<1.0.0"
 pyturbojpeg = "^1.7.2"
-pytest = "8.4.1"
+av = "^19.1.0"
+valkey = "^6.2.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "9.2.0"
+testcontainers = "^4.15.0"
+
+[tool.pytest.ini_options]
+markers = ["e2e: end-to-end tests that need docker (run with: make e2e-test)"]
+addopts = "-m 'not e2e'"
 
 [build-system]
 requires = ["poetry-core"]

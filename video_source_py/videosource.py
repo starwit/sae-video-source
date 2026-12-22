@@ -7,17 +7,17 @@ import time
 from pathlib import Path
 from typing import Any
 
-import cv2
+import av
 import numpy as np
 import pybase64
-import redis
+import valkey
 from prometheus_client import Counter, Histogram, Summary
 from visionapi.common_pb2 import GeoCoordinate, MessageType
 from visionapi.sae_pb2 import PositionMessage, SaeMessage, Shape, VideoFrame
 from google.protobuf import json_format
 
 from .config import VideoSourceConfig
-from .framegrabber import FrameGrabber
+from .framegrabber import FrameGrabber, scaled_size
 
 FRAME_COUNTER = Counter('video_source_frame_counter', 'The number of frames the video source has retrieved from the grabber')
 GET_DURATION = Histogram('video_source_get_duration', 'The time it takes from the call of get() until the proto object is returned',
@@ -41,20 +41,28 @@ class VideoSource:
             from turbojpeg import TurboJPEG
             self._jpeg = TurboJPEG()
         
-        self._redis_client = redis.Redis(config.redis.host, config.redis.port)
+        self._valkey_client = valkey.Valkey(config.redis.host, config.redis.port)
 
     def _load_mask(self, path: Path) -> np.ndarray:
+        '''Loads the mask image and returns a multiplier array of shape (h, w, 1), 
+        which is 1 where the mask is white (255) and 0 everywhere else'''
         if not path.is_file():
             raise IOError(f'Could not open mask file at {path}')
-        mask_original = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-        mask = self._resize(mask_original, interpolation=cv2.INTER_NEAREST)
-        # Mask needs to be inverted, b/c of how cv2.subtract-based masking works
-        return 255 - mask
+        with av.open(str(path)) as container:
+            mask_frame = next(container.decode(video=0))
+            if self.config.scale_width > 0:
+                width, height = scaled_size(mask_frame.width, mask_frame.height, self.config.scale_width)
+                mask = mask_frame.to_ndarray(format='gray', width=width, height=height, interpolation='POINT')
+            else:
+                mask = mask_frame.to_ndarray(format='gray')
+        return (mask == 255).astype(np.uint8)[:, :, np.newaxis]
     
     def start(self):
         self._framegrabber = FrameGrabber(uri=self.config.uri,
-                                          reconnect_backoff_time=self.config.reconnect_backoff_time, 
-                                          video_decoder=self.config.hw_video_decoder)
+                                          reconnect_backoff_time=self.config.reconnect_backoff_time,
+                                          username=self.config.username,
+                                          password=self.config.password,
+                                          scale_width=self.config.scale_width)
 
     def __call__(self, *args, **kwargs) -> Any:
         return self.get()
@@ -71,8 +79,6 @@ class VideoSource:
         FRAME_COUNTER.inc()
 
         self._last_frame_ts = time.time()
-
-        frame = self._resize(frame)
 
         self._apply_mask(frame)
         
@@ -119,21 +125,13 @@ class VideoSource:
             if time_to_sleep > 0:
                 time.sleep(time_to_sleep)
 
-    def _resize(self, frame, interpolation=cv2.INTER_AREA):
-        if self.config.scale_width > 0:
-            original_width = frame.shape[1]
-            scale_factor = self.config.scale_width / original_width
-            return cv2.resize(frame, None, fx=scale_factor, fy=scale_factor, interpolation=interpolation)
-        else:
-            return frame
-        
     def _apply_mask(self, frame):
         if self._mask is not None:
-            # This works by subtracting the pixel value from itself (i.e. setting it to 0) wherever the mask is not 0
-            cv2.subtract(src1=frame, src2=frame, dst=frame, mask=self._mask)
+            # Sets all pixels to 0 where the mask is not white (in place)
+            np.multiply(frame, self._mask, out=frame)
             
     def _get_location(self, frame) -> GeoCoordinate:
-        streamPositionMessage = self._redis_client.xrevrange(self.config.camera_position_source.stream_id, count=1)
+        streamPositionMessage = self._valkey_client.xrevrange(self.config.camera_position_source.stream_id, count=1)
         positionMessage = PositionMessage()
         if len(streamPositionMessage) > 0:
             decodedPositionMessage = pybase64.b64decode(streamPositionMessage[0][1][b'proto_data_b64'])

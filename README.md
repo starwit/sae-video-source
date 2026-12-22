@@ -32,6 +32,13 @@ If necessary, you can always use a streaming server (like mediamtx) to serve a l
 The current implementation retrieves frames from the incoming stream as fast as possible (the loop is very simple) in order to clear the TCP receive buffer as quickly as possible. **Consequentially, you should not use this component directly on a video file anymore, it will just hog one core of your CPU and you will probably lose a lot of frames!**
 
 ## Changelog
+### Unreleased
+- Switch stream reading / decoding from OpenCV to PyAV
+- Authentication errors (HTTP/RTSP 401 and 403) are no longer retried (repeated retries can lock the account on the device). The frame grabber gives up, the process stays alive and the new metric `frame_grabber_fatal_error` is set to 1. Fix the credentials and restart. All other errors (network outages, timeouts, etc.) are still retried indefinitely.
+- Add `username` / `password` options (password is never logged; credentials embedded in `uri` are masked in log output as well)
+- Remove `hw_video_decoder` option (NVIDIA Jetson hardware decoding is no longer supported; the setting is ignored if present)
+- Remove Debian/APT package build (Docker image is the only distribution format)
+- Remove OpenCV dependency (scaling is done by FFmpeg/swscale with output matching `cv2.INTER_AREA`, masking by numpy); Docker image size reduced from ~820MB to ~260MB
 ### 2.3.3
 - Fix 100% CPU load in certain failure modes (e.g. "no route to host")
 - Decrease CPU load in all scenarios due to less busy waiting

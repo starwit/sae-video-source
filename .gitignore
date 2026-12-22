@@ -6,6 +6,5 @@ __pycache__
 !settings.template.yaml
 docker-compose.yml
 *.png
-target
 dist
 env.sh

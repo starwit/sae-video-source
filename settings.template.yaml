@@ -1,6 +1,11 @@
 # The id is used as part of stream identifier in Redis
 id: video1
-uri: /path/that/opencv/understands
+# Anything FFmpeg understands (e.g. rtsp://camera:554/stream, http://..., /path/to/file)
+uri: rtsp://camera:554/stream
+# Optional credentials, inserted into uri when connecting (escaping special characters). The password is never logged.
+# Credentials embedded in uri still work, but please prefer these fields.
+username: null
+password: null
 # This sets a lower bound on frame times (i.e. frames are skipped), 0 means no limit
 max_fps: 0
 # Encode the video frame data as JPEG (using libturbojpeg)
@@ -12,6 +17,7 @@ scale_width: 0
 # Path to a b/w mask (ideally same resolution as frame after scaling down), black=blacken, white=keep
 mask_path: null
 # How long to wait in seconds in case the connection is lost before the next retry
+# (authentication errors, i.e. HTTP/RTSP 401 and 403, are never retried to avoid locking the device; fix credentials and restart)
 reconnect_backoff_time: 1
 
 # if not configured, frames will have no cameraLocation set (i.e. feature disabled)
@@ -22,9 +28,6 @@ camera_position_source:
   max_position_skew: 1000
   # if true, frames will be discarded if there is no position or position is stale (according to skew)
   drop_frames_if_no_position: False
-
-# Use hardware facility to decode source video (options: NONE, NVIDIA_JETSON)
-hw_video_decoder: NONE
 
 log_level: DEBUG
 redis:

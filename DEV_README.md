@@ -10,50 +10,21 @@ docker run -it --rm -v ./settings.yaml:/code/ starwitorg/sae-video-source-py:1.1
 ```
 Please note, that you should provide a settings.yaml that configures application to your needs. See [template](settings.template.yaml) for how to do that.
 
-## APT package
+## Tests
 
-This software can be released as a Debian/APT package. This section explains, how this works. Please note, that everything has been tested with Ubuntu Linux only.
+`make test` runs the unit tests (no Docker needed).
 
-Following packages need to installed on your computer:
-* build-essential
-* python3-all
-* python3-setuptools 
-* python3-pip
-* dh-python
+`make e2e-test` runs the end-to-end tests in [tests/e2e](tests/e2e) (needs Docker). They use testcontainers to start
+mediamtx (streams a generated test video via RTSP), valkey and the video source image, then read the output frames from
+valkey and check them against the reference frames (shape, frame order, content, colors, masking, frame rate).
+Every frame carries its index as a barcode, so output frames can be matched exactly to the source frames.
 
-Package can be build using:
-```bash
-make build-deb
-```
+The image is built from this repository; set `E2E_IMAGE` to test an existing image instead. Run with `-s` (as `make e2e-test` does) to see PSNR
+and frame rate numbers per scenario.
 
-If you don't want to install all pre-requisites to your machine, you can use APT build container:
-```
-docker run -it --rm -v ./:/code  starwitorg/debian-packaging:0.0.2 bash -l -c "export PATH=~/.local/bin/:$PATH; cd /code; make"
-```
+Startup (connecting, catching up with the live stream) is inherently racy, so the steady state checks only use frames
+output more than 4 s after the first one. `test_startup` checks the startup frames separately (valid and in order, drops allowed);
+up to 2.3.3, the OpenCV read timeout sometimes fired during startup and corrupted ~1 s of frames.
 
-Package can be found in folder _target_. You can test install package using Docker like so:
-```bash
-docker run -it --rm -v ./:/app  ubuntu:22.04 bash
-# Run in container
-apt update && apt install -y /app/target/video-source-py_0.1.0_all.deb
-```
-
-Please note, that SystemD won't run in Docker (makes no sense), so this test install will fail all systemctl steps.
-
-```bash
-make clean
-```
-
-### Config files for packaging
-
-Files in the `debian/` folder:
-- `changelog` - Records changes made to the package in each version
-- `compat` - Specifies the debhelper compatibility level
-- `control` - Contains package metadata (dependencies, description, etc.)
-- `install` - Lists files to be installed and their destination paths
-- `objectdetector.service` - Systemd service file for the application
-- `postinst` - Post-installation script that runs after package installation
-- `preinst` - Pre-installation script that runs before package installation
-- `prerm` - Pre-removal script that runs before package removal
-- `rules` - Main package build script (makefile)
-- `source/options` - Options for the source package format like ommiting directories
+All RTSP traffic is TCP only: ffmpeg publishes via UDP by default, which drops packets under load and corrupts the test
+stream until the next keyframe (i.e. flaky tests, not caused by the video source).
