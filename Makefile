@@ -1,4 +1,4 @@
-.PHONY: install test check-settings
+.PHONY: install test e2e-test check-settings
 
 default: install
 
@@ -10,3 +10,6 @@ test: install
 
 check-settings:
 	./check_settings.sh
+
+e2e-test: install
+	poetry run pytest -m e2e tests/e2e -s -v

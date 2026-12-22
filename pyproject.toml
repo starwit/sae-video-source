@@ -20,6 +20,11 @@ valkey = "^6.2.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "9.2.0"
+testcontainers = "^4.15.0"
+
+[tool.pytest.ini_options]
+markers = ["e2e: end-to-end tests that need docker (run with: make e2e-test)"]
+addopts = "-m 'not e2e'"
 
 [build-system]
 requires = ["poetry-core"]
