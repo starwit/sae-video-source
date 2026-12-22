@@ -45,6 +45,15 @@ jobs:
         env:
           VERSION: ${{ inputs.versionChoice }}
 
+      - name: name the unreleased changelog section after the new version
+        run: |
+          APP_VERSION=$(poetry version -s)
+          if grep -q '^### Unreleased$' README.md; then
+            sed -i "s/^### Unreleased$/### ${APP_VERSION}/" README.md
+          else
+            echo "::warning::README.md has no '### Unreleased' changelog section, so the changelog has no entry for ${APP_VERSION}"
+          fi
+
       - name: commit new version
         run: |
           git config --global user.email "code@starwit.de"
@@ -55,7 +64,7 @@ jobs:
           if [ ! -z "$modifications" ]
           then
             echo "modifications found: $modifications"
-            git commit -m "modified project version" ./pyproject.toml
+            git commit -m "modified project version" ./pyproject.toml ./README.md
             git push
           fi 
         env:
@@ -63,7 +72,7 @@ jobs:
 
       - name: Create github release
         run: | 
-          APP_VERSION=$(cat pyproject.toml | grep "version" | cut -d'=' -f2 | xargs echo -n) 
+          APP_VERSION=$(poetry version -s)
           gh release create $APP_VERSION -F README.md --title "${APP_VERSION}" --target $(git branch --show-current)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
